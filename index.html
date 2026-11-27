@@ -179,8 +179,8 @@ window.MathJax = {
 <header class="col">
   <div class="eyebrow">Feature interpretability · feed-forward 3D/4D reconstruction</div>
   <h1>Geometry Inside DA3</h1>
-  <p class="lede"><strong>Abstract.</strong> Classical multi-view geometry specifies exactly how two images of a static scene are related. Depth Anything 3 (DA3) instead predicts cameras and depth in a single forward pass, with no explicit matching, essential matrix or triangulation. This report asks where, inside DA3-Base, the classical quantities are computed. It first restates the classical relations and verifies each on the study's data, then describes DA3 as published and released, and finally analyses the model's internals with layer-wise probes, an attention analysis over all heads, head knockout and activation patching. Two-view geometry cannot be decoded from the initial single-view blocks and appears directly after the first cross-view block; a small number of attention heads perform correspondence along epipolar lines; relative rotation is transferred from the patch tokens to the camera token at block 10; and depth is estimated from single-view cues, whereas motion requires a second view.</p>
-  <div class="meta"><span>Model: DA3-Base (12 blocks × 12 heads)</span><span>Data: Syn4D-sim, Virtual KITTI 2</span><span>November 2026</span></div>
+  <p class="lede">Depth Anything 3 predicts cameras and depth for a set of images in one forward pass. It never computes a match, an essential matrix or a triangulation, yet its outputs obey the same geometry. We ask where that geometry sits inside DA3-Base. Using probes on every layer, a survey of all 144 attention heads, head knockout and activation patching, we find four things. The fundamental matrix and relative pose cannot be read out of blocks L0–L4, and can be read out right after the first cross-view block, L5. Two or three heads per cross-view block do the matching, along epipolar lines, and disabling four of them raises the error of DA3's predicted F from 5.5 px to 112 px. Relative rotation moves from the patch tokens to the camera token at L10. Depth needs one image, while telling a moving object from a resting one needs two. Part I restates the classical formulas and checks each on our data, and Part II describes DA3, so the report can be read on its own.</p>
+  <div class="meta"><span>Model: DA3-Base (12 blocks × 12 heads)</span><span>Data: Syn4D-sim, Virtual KITTI 2</span><span>Hardware: NVIDIA RTX 6000</span></div>
   <nav class="toc" aria-label="Contents">
     <b>Contents</b>
     <ol>
@@ -821,7 +821,7 @@ window.MathJax = {
 <div class="col part" id="part3">
   <div class="eyebrow">Part III</div>
   <h2>Inside the model</h2>
-  <p>This part locates the quantities of Part I within the 12 blocks of DA3-Base. The methods are layer-wise probes with shuffled-label and untrained-model controls, an attention analysis over all heads, head knockout and activation patching. Results are from held-out Syn4D environments unless stated otherwise.</p>
+  <p>This part locates the quantities of Part I within the 12 blocks of DA3-Base. The methods are layer-wise probes with shuffled-label and untrained-model controls, an attention analysis over all heads, head knockout and activation patching. Results are from held-out Syn4D environments unless stated otherwise. A related probing study of DUSt3R, VGGT and DA3 is reported in [3]. All experiments were run on an NVIDIA RTX 6000 GPU.</p>
 </div>
 
 <div class="col">
@@ -1010,38 +1010,6 @@ window.MathJax = {
 </figure>
 
 <div class="col">
-  <h2 id="reproduction">3.7 Reproduction of prior work</h2>
-  <p>Checked on DA3-Base. The papers' own datasets and some of their models were not used, so the comparison is of trends, not exact numbers.</p>
-  <p class="tcap"><b>Table 3.</b> Claims from prior work, the corresponding measurement on DA3-Base, and whether the claim was reproduced.</p>
-  <div class="tbl">
-  <table>
-    <thead><tr><th>Claim</th><th>Here</th><th>Status</th></tr></thead>
-    <tbody>
-      <tr><td>F is decodable from mid layers and refined to the end <em>(Bratulić et al. [3])</em></td><td>absent before L5, best at L10</td><td class="ok">Reproduced</td></tr>
-      <tr><td>MLP probes beat linear probes, same trend</td><td>9.8 px vs 18–25 px</td><td class="ok">Reproduced</td></tr>
-      <tr><td>Matching is concentrated in a few mid-layer heads and declines at the end</td><td>2–3 heads per block, peak L9, drop at L11</td><td class="ok">Reproduced</td></tr>
-      <tr><td>Knocking out matching heads disrupts pose; random heads do so far less</td><td>112 vs 54 px (Syn4D), 56 vs 6 px (vKITTI)</td><td class="ok">Reproduced</td></tr>
-      <tr><td>Patch-level knockout is weak because neighbours suffice</td><td>no measurable effect</td><td class="ok">Reproduced</td></tr>
-      <tr><td>Q·Q and K·K similarities expose motion better than Q·K <em>(VGGT4D [4])</em></td><td>similar AUROC (0.83–0.84) in DA3</td><td class="no">Not reproduced</td></tr>
-      <tr><td>These cues give dynamic masks</td><td>mostly object vs background, not moving vs resting</td><td class="no">Qualified</td></tr>
-      <tr><td>Global attention is sparse and mostly aligns matching regions <em>(AVGGT [5])</em></td><td>4.8–8.8% of keys hold 90% of attention (L5, L7); 90–96% of the top-50 entries are true matches</td><td class="ok">Reproduced</td></tr>
-      <tr><td>Keys and values can be subsampled with little loss</td><td>1/9 density: 4.2° → 4.9° (8 views)</td><td class="ok">Reproduced</td></tr>
-      <tr><td>Early global layers can become per-frame attention</td><td>converting any DA3 cross-view block to per-frame attention causes pose estimation to fail (L5: 4.2° → 75°)</td><td class="no">Not reproduced</td></tr>
-      <tr><td>Their datasets (DTU, ETH3D, ShapeNet), VGGT and DUSt3R, occlusion and perturbation tests</td><td>not run</td><td class="na">Not attempted</td></tr>
-    </tbody>
-  </table>
-  </div>
-  <p><strong>Beyond these papers:</strong> the transfer of rotation to the camera token at L10, found by patching, emergence of three-view structure, the moving-vs-resting-object control, the single-view vs two-view split of what each quantity needs, and evidence that correspondence is carried by attention and not by token content.</p>
-
-  <h2 id="limits">Limitations</h2>
-  <ul>
-    <li>One model, DA3-Base, and two synthetic datasets. Probe training sets hold 2–3k pairs.</li>
-    <li>On wide cross-camera pairs the F probe (14 px) stays above DA3's own head (6.2 px). The trifocal result shows emergence, not accuracy.</li>
-    <li>The probe optimiser differs from that of Bratulić et al. [3] (lr 1e-3 and 100 epochs instead of 1e-4 and 30), because their setting underfitted on this data.</li>
-    <li>The classical baseline is one standard configuration (SIFT, ratio test 0.75, five-point RANSAC); learned matchers would do better on wide baselines.</li>
-    <li>Part II describes DA3-Base as released; the paper leaves several loss terms and layer details unstated.</li>
-  </ul>
-
   <h2 id="references">References</h2>
   <ol class="refs">
     <li>H. Lin, S. Chen, J. H. Liew, D. Y. Chen, Z. Li, et al. <a href="https://arxiv.org/abs/2511.10647">Depth Anything 3: Recovering the Visual Space from Any Views</a>. ICLR, 2026.</li>
